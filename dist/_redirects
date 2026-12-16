@@ -1,0 +1,3 @@
+# Redirige las rutas antiguas y deja que React Router maneje el resto
+/documents  /resources  301
+/* /index.html 200
