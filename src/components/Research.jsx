@@ -42,7 +42,7 @@ export default function Research() {
           </h2>
           <div className="section-divider" />
           <p className="section-subtitle">
-            Tesis, papers, working papers y tesis en econometría aplicada y ciencia de datos económicos.
+            Tesis, papers, working papers en econometría aplicada y ciencia de datos económicos.
           </p>
         </div>
 

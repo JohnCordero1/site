@@ -17,7 +17,7 @@ export default function Resources() {
           </h2>
           <div className="section-divider" />
           <p className="section-subtitle">
-            Material para descargar o reutilizar: guías, notebooks, plantillas y código.
+            Material para descargar o reutilizar: notebooks, plantillas y código.
           </p>
         </div>
 

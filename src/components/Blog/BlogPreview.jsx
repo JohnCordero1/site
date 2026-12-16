@@ -17,7 +17,7 @@ export default function BlogPreview() {
           </h2>
           <div className="section-divider" />
           <p className="section-subtitle">
-            Notas personales sobre econometría, programación estadística y ciencia de datos aplicada.
+            Notas personales sobre econometría, programación estadística y ciencia de datos.
           </p>
         </div>
 
