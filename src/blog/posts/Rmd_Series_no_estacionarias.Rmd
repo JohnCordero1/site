@@ -1,0 +1,668 @@
+---
+title: "¿Tu modelo de pronóstico miente sin que lo sepas?"
+author: 'John Cordero'
+date: " Junio 2026 - Elaborado con R Markdown. Basado en Hamilton (1994), Capítulo 15."
+output:
+  html_document:
+    theme: flatly
+    highlight: tango
+    toc: false
+    toc_float:
+      collapsed: false
+      smooth_scroll: true
+    toc_depth: 2
+    number_sections: false
+    fig_caption: true
+  pdf_document:
+    toc: true
+    toc_depth: '2'
+subtitle: Un resumen sobre series de tiempo no estacionarias
+---
+
+<style>
+body { font-family: 'Segoe UI', sans-serif; font-size: 15px; color: #2c2c2c; line-height: 1.7; }
+h1.title { font-size: 2em; font-weight: 700; color: #1a1a2e; }
+h2 { color: #16213e; border-bottom: 2px solid #e8e8e8; padding-bottom: 6px; margin-top: 2em; }
+h3 { color: #374151; margin-top: 1.5em; }
+.callout { background: #f0f7ff; border-left: 4px solid #3b82f6; padding: 14px 18px; border-radius: 4px; margin: 1.2em 0; font-size: 14px; }
+.warning-box { background: #fff7ed; border-left: 4px solid #f97316; padding: 14px 18px; border-radius: 4px; margin: 1.2em 0; font-size: 14px; }
+.danger-box  { background: #fef2f2; border-left: 4px solid #ef4444; padding: 14px 18px; border-radius: 4px; margin: 1.2em 0; font-size: 14px; }
+.success-box { background: #f0fdf4; border-left: 4px solid #22c55e; padding: 14px 18px; border-radius: 4px; margin: 1.2em 0; font-size: 14px; }
+.key-concept { background: #1a1a2e; color: #e2e8f0; padding: 16px 20px; border-radius: 8px; margin: 1.5em 0; font-size: 14px; }
+.key-concept strong { color: #93c5fd> # Raíz unitaria (paseo aleatorio con deriva)
+</style>
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo      = FALSE,
+  warning   = FALSE,
+  message   = FALSE,
+  fig.align = "center",
+  fig.width = 9,
+  fig.height = 5,
+  dpi       = 150
+)
+
+library(ggplot2)
+library(dplyr)
+library(tidyr)
+library(patchwork)
+library(grid)
+library(latex2exp)
+
+# Paleta coherente en todo el documento
+COL_TS   <- "#2563eb"   # azul  → tendencia determinística
+COL_UR   <- "#d97706"   # ámbar → raíz unitaria
+COL_ERR  <- "#dc2626"   # rojo  → diagnóstico incorrecto
+COL_OK   <- "#16a34a"   # verde → diagnóstico correcto
+COL_IC   <- "#9ca3af"   # gris  → banda de confianza
+THEME_BASE <- theme_minimal(base_size = 13) +
+  theme(
+    plot.title    = element_text(face = "bold", size = 14, color = "#1a1a2e"),
+    plot.subtitle = element_text(size = 12, color = "#6b7280", margin = margin(b = 10)),
+    plot.caption  = element_text(size = 10, color = "#9ca3af", hjust = 0),
+    axis.title    = element_text(size = 11, color = "#374151"),
+    axis.text     = element_text(size = 10, color = "#6b7280"),
+    panel.grid.minor = element_blank(),
+    panel.grid.major = element_line(color = "#f3f4f6"),
+    legend.position  = "bottom",
+    legend.text      = element_text(size = 11),
+    plot.margin      = margin(10, 15, 10, 15)
+  )
+
+set.seed(42)
+```
+
+---
+
+<div class="callout">
+Cualquier persona que trabaje con series temporales —como economistas, analistas financieros, científicos de datos e ingenieros industriales— necesita comprender el concepto de estacionariedad, puesto que, un diagnóstico incorrecto de la no estacionariedad puede hacer que nuestros pronósticos fracasen, incluso cuando nuestro modelo parece funcionar bien fuera de la muestra de entrenamiento.
+</div>
+
+
+## El problema que muchos obvian
+
+En muchas ocasiones uno debe ajustar un modelo que intente aproximar aspectos del mundo real y con ello proyectar escenarios futuros. A partir de este modelo podemos obtener desde una proyección punto, intervalos de confianza proyectados, hasta la función de densidad que genera los datos. Todo dependerá del grado de incertidumbre que queramos presentar.
+
+Sin embargo, una característica deseable de cualquier modelo es la estacionariedad. Sin esta, muchas de las propiedades estadísticas que justifican la inferencia econométrica dejan de ser válidas y probablemente no podamos modelar la ecuación con coeficientes fijos. Y si no la diagnosticamos correctamente, aparecen consecuencias silenciosas en el pronóstico.
+
+---
+
+## Las series estacionarias, el punto de partida
+
+Antes de hablar del problema, es imperante entender el punto de referencia: una **serie estacionaria**.
+
+La estacionariedad implica que las características probabilísticas de una serie no cambian en el tiempo, lo que permite modelar y realizar predicciones de manera más facil, al permitir que la especificación y los parámetros estimados sean estables.
+
+Es decir, un proceso estocástico $\left\{Y_t\right\}$ es estrictamente estacionario si sus propiedades estadísticas no cambian en el tiempo, esto significa que la función de distribución acumulada o la función de densidad de probabilidad son independientes del tiempo. Aunque, una condición menos exigente y mayormente utilizada es la estacionariedad débil, en el cual los dos primeros momentos existen (media, varianza y covarianza) y son independientes del tiempo. Matemáticamente, expresando un AR(p) en su forma MA infinito:
+
+$$y_t = \mu + \psi(L)\varepsilon_t$$
+
+donde $\mu$ es una constante y $\varepsilon_t$ es un ruido blanco con media cero y varianza $\sigma^2$.^[Una condición necesaria es que $\sum_{j=0}^{\infty}|\psi_j| < \infty$ para garantizar que los efectos de los shocks pasados no se acumulen indefinidamente, las raices de $\psi(z)$ esten fuera del circulo unitario.]
+
+Este proceso tiene dos propiedades clave:
+
+1. **Esperanza incondicional constante:** $E(y_t) = \mu$ para todo $t$.
+2. **Pronósticos de largo plazo vuelven a la media incondicional:** cuando proyectas muy lejos en el futuro, el pronóstico siempre converge a $\mu$:
+$$\lim_{s \to \infty} \hat{y}_{t+s|t} = \mu$$
+
+<div class="callout">
+**Intuición:** Una idea de este tipo de propiedades es la temperatura diaria de una ciudad. Esta puede variar, pero siempre "gira" alrededor de un promedio estable, un shock frío de hoy no cambia el clima del próximo año.
+</div>
+
+El problema es que estas propiedades resultan inadecuadas para muchas series económicas y financieras reales, ya que muchas exhiben una tendencia creciente que ningún modelo estacionario puede capturar de forma apropiada.
+
+---
+
+## Tipos principales de no estacionariedad
+
+Cuando una serie no es estacionaria, hay distintas formas de modelarla y confundirlas es el error que puede arruinar los pronósticos. En econometría suelen usarse dos enfoques comunes para describir dichas tendencias:
+
+### Tendencia determinística (Estacionaria en tendencia - TS)
+
+$$y_t = \alpha + \delta t + \varepsilon_t$$
+La esperanza incondicional de este tipo de serie ya no es constante, pues depende linealmente del tiempo a través del término $\alpha + \delta t$, donde el término $\delta$ es la tasa de crecimiento de la variable $y$ y es la que provoca que la media cambie linealmente con el tiempo^[La tasa de crecimiento de de $y_t$ es igual a $\delta$ cuando $y_t = \ln y_t$.]. Sin embargo, si uno sustrae la tendencia a la serie, esta se vuelve estacionaria, es por ello que también se llama a este tipo de series como estacionaria en tendencia. La característica principal de este proceso es que sube (o baja) de forma **predecible y mecánica** y, los choques transitorios $\varepsilon_t$ alteran **temporalmente** la serie, pero no cambia su trayectoria de largo plazo.
+
+<div class="success-box">
+**Analogía:** El salario de un empleado con contrato fijo que incluye un aumento anual garantizado del 5%. Cada mes puede recibir un bono extra o enfrentar un descuento inesperado (un choque transitorio), pero su sueldo base siempre sigue la misma regla: aumenta 5% cada año sin importar lo que haya pasado antes. La trayectoria de largo plazo está definida de antemano; los imprevistos de hoy no cambian el destino del próximo año.
+</div>
+
+### Raíz unitaria (Estacionaria en diferencia)
+
+$$y_t = \delta + y_{t-1} + \varepsilon_t \quad \Longleftrightarrow \quad y_t = \delta t + y_0 + \sum_{j=1}^t \varepsilon_j$$
+Este tipo de serie también sube, pero de forma **aleatoria y acumulativa**. Cada choque $\varepsilon_t$ se incorpora **para siempre** al nivel de la serie, no hay una línea a la que el sistema regrese. A diferencia del caso anterior, los errores no producen desviaciones temporales alrededor de una tendencia fija, sino que modifican permanentemente la trayectoria futura de la variable.
+
+La esperanza incondicional también depende del tiempo mediante el término $\delta t + y_0$ y su varianza crece con el tiempo, $t \sigma^2_{\varepsilon}$. Esto implica que la incertidumbre sobre el nivel futuro de la serie aumenta sin límite a medida que pasa el tiempo. En consecuencia, la serie no fluctúa alrededor de una tendencia fija, sino que puede alejarse cada vez más de cualquier trayectoria determinística. Sin embargo, al tomar la primera diferencia de la serie, sí se obtiene un proceso estacionario, por esta razón, a estas series se las denomina estacionarias en diferencia o procesos integrados de orden uno, I(1).
+
+<div class="warning-box">
+**Analogía:** Por ejemplo una persona (¿borracha?) que camina sin rumbo fijo. Cada paso que da depende de una decisión aleatoria, donde puede avanzar o retroceder. Después de muchas horas, la distancia recorrida respecto al punto de partida puede ser enorme, no porque exista una dirección predeterminada, sino porque cada paso se acumula sobre los anteriores. Un tropiezo o un impulso inesperado hoy cambia permanentemente su ubicación futura. No existe una trayectoria de referencia a la que regrese.
+</div>
+
+---
+
+### Visualización: ¿cómo se ven en la práctica?
+
+Lastimosamente, en la práctica, distinguir únicamente con la inspección visual si una serie fue generada por un proceso con tendencia determinística o con raíz unitaria resulta extremadamente difícil. Las siguientes gráficas muestran simulaciones de ambos procesos, los cuales exhiben patrones visuales similares pese a tener propiedades estadísticas fundamentalmente distintas.
+
+```{r fig_tipos, fig.height=4.5, fig.cap="Ambas series tienen tendencia creciente, pero su naturaleza es radicalmente diferente."}
+n   <- 120
+t_  <- 1:n
+eps <- rnorm(n, 0, 1)
+
+# Tendencia determinística
+y_td <- 2 + 0.4 * t_ + eps
+
+# Raíz unitaria (paseo aleatorio con deriva)
+y_ru <- cumsum(0.4 + eps) + 2
+
+# Línea de tendencia "verdadera" para TD
+trend_line <- 2 + 0.4 * t_
+
+df <- tibble(
+  t     = t_,
+  TD    = y_td,
+  RU    = y_ru,
+  Trend = trend_line
+)
+
+p1 <- ggplot(df, aes(x = t)) +
+  geom_line(aes(y = Trend), color = COL_TS, linewidth = 0.7,
+            linetype = "dashed", alpha = 0.6) +
+  geom_line(aes(y = TD), color = COL_TS, linewidth = 1) +
+  annotate("text", x = 100, y = max(df$TD) * 0.55,
+           label = "Línea de tendencia\nfija (α + δt)",
+           color = COL_TS, size = 3.5, fontface = "italic") +
+  labs(
+    title    = "Tendencia Determinística",
+    subtitle = "Los choques son temporales \n(La serie vuelve a la tendencia)",
+    x = "Tiempo", y = TeX("$y_t$"),
+    caption  = TeX("$\\alpha = 2,   \\delta = 0.4$")
+  ) +
+  THEME_BASE +
+  theme(legend.position = "none")
+
+p2 <- ggplot(df, aes(x = t)) +
+  geom_line(aes(y = RU), color = COL_UR, linewidth = 1) +
+  annotate("text", x = 25, y = max(df$RU) * 0.85,
+           label = "Sin línea fija de retorno",
+           color = COL_UR, size = 3.5, fontface = "italic") +
+  labs(
+    title    = "Raíz Unitaria",
+    subtitle = "Los choques son permanentes \n(La serie nunca 'vuelve' a una tendencia)",
+    x = "Tiempo", y = TeX("$y_t$"),
+    caption  = TeX("$y_0 = 2,   \\delta = 0.4$") 
+  ) +
+  THEME_BASE +
+  theme(legend.position = "none")
+
+p1 + p2
+```
+
+<div class="key-concept">
+**La diferencia clave:** En la tendencia determinística, restar la línea $\alpha + \delta t$ deja una serie estable. En la raíz unitaria, restar esa misma línea **no elimina** la no estacionariedad, la varianza del residuo sigue creciendo con el tiempo. La solución correcta es tomar **primeras diferencias**.
+</div>
+
+---
+
+## Los pronósticos: dónde empieza la divergencia
+
+Las diferencias entre los tipos de series no son solo teóricas, se manifiestan de forma muy concreta en los pronósticos y en sus intervalos de confianza.
+
+### Pronóstico de una Tendencia Deterministica
+
+Cuando la serie sigue el proceso $y_t = \alpha + \delta t + \varepsilon_t$, pronosticar es relativamente directo. La esperanza incondicional $\alpha + \delta t$ es completamente conocido para cualquier periodo futuro $t + s$, asi que el mejor pronóstico a $s$ pasos es simplemente en ese punto:
+$$\hat{y}_{t+s|t} = \alpha + \delta(t+s)$$
+Como se puede apreciar, el punto de partida de esta linea es siempre el mismo, $\alpha$, independientemente de lo ocurrido en el periodo $t$. Es decir, si hoy hubo un shock negativo, el pronóstico de largo plazo no se modifica, sino que el sistema "sabe" que volverá a dicha tendencia.
+
+### Pronóstico en una Raiz Unitaria
+
+Cuando la serie sigue el proceso $y_t = \delta + y_{t-1} + \varepsilon_t$, la lógica cambia. Como $\Delta y_t$ es estacionario, se proyecta periodo a periodo y se acumula, de modo que el pronóstico a $s$ pasos es^[Recordemos que el proceso de raiz unitaria es equivalente a:
+$$y_t = \delta t + y_0 + \sum_{j=1}^t \varepsilon_j$$
+De modo que, podemos seguir la misma lógica de cualquier pronóstico y evaluar dicha expresión a $s$ pasos, obteniendo:
+$$y_{t+s} = \delta (t+s) + y_0 + \sum_{j=1}^{t+s} \varepsilon_j$$
+En esta expresión, para la parte de los shocks, podemos separar la sumatoria en dos partes, los que ya ocurrieron hasta $t$ y los aún no ocurrieron desde $t+1$ a $t+s$
+$$y_{t+s} = \delta t + y_0 + \sum_{j=1}^{t} \varepsilon_j + s \delta + \sum_{j=t+1}^{t+s} \varepsilon_j$$
+Ahora podemos proyectar sobre la información disponible en $t$ y como los shocks futuros son desconocidos, su esperanza matemática es igual a cero, de modo que:
+$$\hat{y}_{t+s|t} = y_t + st$$
+]:
+$$\hat{y}_{t+s|t} = y_t + st$$
+A diferencia de la tendencia determinística, el punto de partida ya no es el mismo, ahora el punto de partida es el último valor observado $y_t$, que cambia con cada nueva observación. Si hoy hubo un shock negativo, el pronóstico de todos los períodos futuros cae exactamente en esa misma magnitud. No hay retorno a una tendencia, el shock se incorpora permanentemente al nivel de la serie.
+
+### La persistencia de un shock
+
+Hasta el momento venimos hablando implicitamente de la duración de los efectos de un shock. No obstante, conviente medirlo formalmente usando el multiplicador dinámico, que responde a la pregunta: si $\varepsilon_t$ aumenta en una unidad hoy, ¿cuánto cambia $y_{t+s}$ dentro de $s$ periodos?
+
+En una tendencia determinística, los coeficientes $\psi_s$ de la representación MA decaen a cero por construcción (las raíces del polinomio autorregresivo están fuera del círculo unitario), así que el efecto de cualquier shock se disipa gradualmente:
+$$\lim_{s \to \infty} \frac{\partial y_{t+s}}{\partial \varepsilon_t} = \lim_{s \to \infty} \psi_s = 0$$
+En cambio, en una raíz unitaria, cada shock se acumula en el nivel de la serie a través del operador de integración. El efecto no solo no desaparece, si no que converge a un valor positivo y fijo conocido como el multiplicador de largo plazo, que depende de toda la estructura de la dinámica del proceso:
+$$\lim_{s \to \infty} \frac{\partial y_{t+s}}{\partial \varepsilon_t} = 1 + \psi_1 + \psi_2 + \cdots = \psi(1) \neq 0$$
+Este número $\psi(1)$ mide cuánto cambia permanentemente el nivel de la serie ante una perturbación unitaria. Por ejemplo —tomando el ejemplo de Hamilton para los datos trimestrales de Estados Unidos—, si se estima un $\psi(1) = 1.31$ para el PIB real, esto significa que un shock de un punto porcentual en el crecimiento eleva el nivel del PIB en 1.31% de forma permanante.
+
+### Resumen comparativo
+| | Tendencia Determinística | Raíz Unitaria |
+|---|---|---|
+| **Fórmula del pronóstico** | $\hat{y}_{t+s} = \alpha + \delta(t+s)$ | $\hat{y}_{t+s} = y_t + s\delta$ |
+| **Punto de partida** | Fijo: siempre desde $\alpha$ | Cambiante: desde el último $y_t$ |
+| **Efecto de un shock hoy** | Temporal (desaparece) | Permanente (cambia el nivel para siempre) |
+| **Multiplicador de largo plazo** | $\lim_{s\to\infty} \partial y_{t+s}/\partial\varepsilon_t = 0$ | $\lim_{s\to\infty} \partial y_{t+s}/\partial\varepsilon_t = \psi(1) \neq 0$ |
+
+---
+
+En resumen, en una tendencia determinística el pronóstico siempre "sabe a dónde volver"; en una raíz unitaria, el pronóstico parte desde donde la serie quedó después del último shock, sin memoria de ninguna trayectoria preestablecida. Esa diferencia, que parece sutil en el corto plazo, es la que hace que los intervalos de confianza se comporten de formas radicalmente distintas a medida que el horizonte crece.
+
+## El MSE: la consecuencia invisible
+
+Clasificar incorrectamente el tipo de serie tiene consecuencias asimétricas y graves sobre el Error Cuadrático Medio (MSE, Mean Squared Error) de los pronósticos. El MSE no es más que la varianza del error de pronóstico, una forma de medir el error esperado del pronóstico a $s$ pasos, en promedio ¿qué tan lejos va a estar mi pronóstico del valor real?
+
+### MSE en la tendencia determinística
+
+Para la tendencia determinística, el error de pronóstico es:
+$$y_{t+s} - \hat{y}_{t+s|t} = \varepsilon_{t+s} + \psi_1\varepsilon_{t+s-1} + \cdots + \psi_{s-1}\varepsilon_{t+1}$$
+Solo participan los shocks futuros y cada uno entra ponderado por su coeficiente $\psi_j$ correspondiente. Como los $\psi_j$ decaen a cero por construcción, agregar un período más al horizonte aporta cada vez menos incertidumbre adicional. La varianza de este error (MSE) es exactamente:
+$$E[y_{t+s} - \hat{y}_{t+s|t}]^2 = (1 + \psi_1^2 + \psi_2^2 + \cdots + \psi_{s-1}^2)\sigma^2$$
+Y el comportamiento asintótico, a medida que $s \to \infty$, converge a $\sigma^2$; es decir, a medida que se proyecta a un horizonte más lejano, la incertidumbre deja de crecer porque los coeficientes futuros se vuelven despreciables. El intervalo de confianza tiene un ancho máximo, una banda fija que no se expande más allá de cierto punto.
+
+### MSE en la raiz unitaria
+
+Para el caso de la raiz unitaria, su error de pronóstico es:
+$$y_{t+s} - \hat{y}_{t+s|t} = \varepsilon_{t+s} + (1+\psi_1)\varepsilon_{t+s-1} + (1+\psi_1+\psi_2)\varepsilon_{t+s-2} + \cdots + (1+\psi_1+\cdots+\psi_{s-1})\varepsilon_{t+1}$$
+Esta es una suma de shocks independientes, cada uno con distinta ponderación. La varianza de este error (MSE) es exactamente:
+$$E[y_{t+s} - \hat{y}_{t+s|t}]^2 = \left[1 + (1+\psi_1)^2 + (1+\psi_1+\psi_2)^2 + \cdots + (1+\psi_1+\cdots+\psi_{s-1})^2\right]\sigma^2$$
+Y en cuanto al comportamiento asintótico, el MSE no converge a ningún valor finito. En cambio, crece linealmente con $s$, aproximadamente como $s \cdot [\psi(1)]^2\sigma^2$; es decir, cuanto más lejos se proyecta, más se abre el intervalo de confianza, no tiene un ancho máximo.
+
+El gráfico siguiente traduce estas fórmulas en algo visual.
+
+```{r fig_mse, fig.height=5, fig.cap="El MSE revela la naturaleza de cada proceso. El diagnóstico incorrecto produce estimaciones sistemáticamente erróneas."}
+sigma2 <- 2.25   # sigma^2 = 1.5^2
+s_max  <- 40
+s_seq  <- 1:s_max
+
+# MSE correctos (ilustración simplificada)
+mse_td <- rep(sigma2, s_max) #MSE constante
+mse_ur <- s_seq * sigma2 #MSE crece linealmente
+
+# MSE con diagnóstico incorrecto
+# RU tratada como TD: el analista asume MSE = sigma^2 (constante) - subestima
+mse_ru_como_td <- rep(sigma2, s_max)
+# TD tratada como RU: el analista asume MSE = s*sigma^2 - sobreestima
+mse_td_como_ru <- s_seq * sigma2
+
+df_mse <- tibble(
+  s              = s_seq,
+  `TD correcto`  = mse_td,
+  `RU correcto`  = mse_ur,
+  `RU - mal diagnosticada como TD\n(subestima incertidumbre)` = mse_ru_como_td,
+  `TD - mal diagnosticada como RU\n(sobreestima incertidumbre)` = mse_td_como_ru
+) |>
+  pivot_longer(-s, names_to = "modelo", values_to = "MSE")
+
+colores <- c(
+  "TD correcto"  = COL_TS,
+  "RU correcto"  = COL_UR,
+  "RU - mal diagnosticada como TD\n(subestima incertidumbre)" = COL_ERR,
+  "TD - mal diagnosticada como RU\n(sobreestima incertidumbre)" = "#7c3aed"
+)
+tipos <- c(
+  "TD correcto"  = "solid",
+  "RU correcto"  = "solid",
+  "RU - mal diagnosticada como TD\n(subestima incertidumbre)" = "dashed",
+  "TD - mal diagnosticada como RU\n(sobreestima incertidumbre)" = "dashed"
+)
+
+ggplot(df_mse, aes(x = s, y = MSE, color = modelo, linetype = modelo)) +
+  geom_line(linewidth = 1.2) +
+  annotate("rect",
+           xmin = 20, xmax = 40, ymin = -Inf, ymax = Inf,
+           fill = "#fef9c3", alpha = 0.4) +
+  annotate("text", x = 30, y =  25,
+           label = "Zona de largo plazo:\nel error correcto (RU)\nes 40×2.25=90",
+           size = 3.2, color = "#92400e", hjust = 0.5) +
+  annotate("segment", x = 40, xend = 40,
+           y = mse_ru_como_td[40], yend = mse_ur[40],
+           arrow = grid::arrow(ends = "both", length = grid::unit(0.2, "cm")),
+           color = COL_ERR, linewidth = 0.8) +
+  annotate("text", x = 38, y = (mse_ur[40] + mse_ru_como_td[40]) / 2,
+           label = paste0("Brecha\n= ", round(mse_ur[40] - mse_ru_como_td[40], 1)),
+           size = 3, color = COL_ERR, hjust = 1) +
+  scale_color_manual(values = colores, name = NULL) +
+  scale_linetype_manual(values = tipos, name = NULL) +
+  scale_x_continuous(breaks = seq(0, 40, 5)) +
+  scale_y_continuous(labels = scales::number_format(accuracy = 0.1)) +
+  labs(
+    title    = "MSE según horizonte de pronóstico (s pasos adelante)",
+    subtitle = "Líneas sólidas = diagnóstico correcto  |  Líneas punteadas = diagnóstico incorrecto",
+    x        = "Horizonte de pronóstico (s)",
+    y        = "MSE",
+    caption  = "Los MSE mostrados corresponden a una simplificación teórica donde MSE_TD(s)=sigma^2 y MSE_RU(s)=s x sigma^2. \nParámetro utilizado: sigma^2=2.25."
+  ) +
+  THEME_BASE +
+  guides(color = guide_legend(nrow = 2),
+         linetype = guide_legend(nrow = 2))
+```
+
+<div class="danger-box">
+**Lo que muestra el gráfico:** En el horizonte s = 40, el MSE **correcto** de una raíz unitaria es aproximadamente igual a 90. El MSE que calcula un analista que se equivocó y aplicó tendencia determinística es igual 2.25, **40 veces menor**. Sus intervalos de confianza parecerán muy precisos, pero estarán completamente equivocados.
+</div>
+
+---
+
+## Los intervalos de pronóstico: la consecuencia visible
+
+Los resultados anteriores pueden parecer abstractos porque el MSE no es una magnitud que normalmente se observe al analizar un pronóstico. Sin embargo, toda la información sobre la incertidumbre futura está contenida precisamente en él. Los intervalos de pronóstico no son más que una transformación del MSE; cuanto mayor es el error esperado, más ancho debe ser el intervalo; cuanto menor es el error esperado, más estrecho será.
+
+Para un intervalo de confianza del 95% y bajo el supuesto de normalidad, el ancho del intervalo depende de la raíz cuadrada del MSE—el error estándar del pronóstico—. Por lo tanto, un diagnóstico incorrecto de la serie no solo produce una estimación errónea del error de pronóstico, sino también una representación visual equivocada de la incertidumbre.
+
+El gráfico siguiente muestra las cuatro situaciones posibles, dos en las que el diagnóstico es correcto y los intervalos reflejan adecuadamente la incertidumbre del proceso, y dos en las que el diagnóstico es incorrecto. En estos últimos casos el intervalo se gráfica en verde para el caso correcto.
+
+```{r fig_intervalos, fig.height=8, fig.cap="El diagnóstico incorrecto produce intervalos que mienten: o demasiado angostos (falsa precisión) o demasiado amplios."}
+
+simular_pronostico <- function(tipo_verdadero, modelo_aplicado,
+                                delta = 0.4, sigma = 1.5,
+                                T_obs = 80, horizonte = 40, semilla = 42) {
+  set.seed(semilla)
+  eps <- rnorm(T_obs + horizonte, 0, sigma)
+  t <- 1:(T_obs + horizonte)
+
+  # Serie observada (proceso verdadero)
+  if (tipo_verdadero == "RU") {
+    y <- numeric(length(t))
+    y[1] <- 5 + eps[1]
+    for (i in 2:length(t)) {
+      y[i] <- y[i-1] + delta + eps[i]
+    }
+  } else {
+    y <- 5 + delta * t + eps
+  }
+
+  y_obs <- y[1:T_obs]
+  yT    <- y_obs[T_obs]
+
+  s_seq <- 1:horizonte
+
+  # Pronóstico según modelo APLICADO
+  if (modelo_aplicado == "RU") {
+    fc_mu <- yT + delta * s_seq
+    mse_s <- s_seq * sigma^2
+  } else {
+    fc_mu <- 5 + delta * (T_obs + s_seq)
+    mse_s <- rep(sigma^2, horizonte)
+  }
+
+  ic_lo <- fc_mu - 1.96 * sqrt(mse_s)
+  ic_hi <- fc_mu + 1.96 * sqrt(mse_s)
+
+  # Pronóstico CORRECTO
+  if (tipo_verdadero == "RU") {
+    fc_mu_ok <- yT + delta * s_seq
+    mse_ok   <- s_seq * sigma^2
+  } else {
+    fc_mu_ok <- 5 + delta * (T_obs + s_seq)
+    mse_ok   <- rep(sigma^2, horizonte)
+  }
+
+  ic_lo_ok <- fc_mu_ok - 1.96 * sqrt(mse_ok)
+  ic_hi_ok <- fc_mu_ok + 1.96 * sqrt(mse_ok)
+
+  tibble(
+    t           = c(1:T_obs, T_obs + s_seq),
+    y_obs       = c(y_obs, rep(NA, horizonte)),
+    y_real      = y,
+    fc_mu       = c(rep(NA, T_obs), fc_mu),
+    ic_lo       = c(rep(NA, T_obs), ic_lo),
+    ic_hi       = c(rep(NA, T_obs), ic_hi),
+    fc_mu_ok    = c(rep(NA, T_obs), fc_mu_ok),
+    ic_lo_ok    = c(rep(NA, T_obs), ic_lo_ok),
+    ic_hi_ok    = c(rep(NA, T_obs), ic_hi_ok),
+    T_obs       = T_obs
+  )
+}
+
+graficar_caso <- function(df, titulo, subtitulo, color_fc, correcto = TRUE) {
+  T_linea <- unique(df$T_obs)[1]
+
+  ggplot(df, aes(x = t)) +
+    # IC incorrecto (o correcto, según el caso)
+    geom_ribbon(aes(ymin = ic_lo, ymax = ic_hi),
+                fill = color_fc, alpha = 0.15) +
+    # IC correcto (solo cuando hay error de diagnóstico)
+    {if (!correcto)
+      geom_ribbon(aes(ymin = ic_lo_ok, ymax = ic_hi_ok),
+                  fill = COL_OK, alpha = 0.10)
+    } +
+    # Línea vertical de corte
+    geom_vline(xintercept = T_linea, linetype = "dotted",
+               color = "#6b7280", linewidth = 0.7) +
+    # Valores reales futuros (atenuados)
+    geom_line(aes(y = y_real),
+              color = "#9ca3af", linewidth = 0.5, alpha = 0.5) +
+    # Serie observada
+    geom_line(aes(y = y_obs),
+              color = "#1e40af", linewidth = 1, na.rm = TRUE) +
+    # Pronóstico incorrecto / aplicado
+    geom_line(aes(y = fc_mu),
+              color = color_fc, linewidth = 1,
+              linetype = "dashed", na.rm = TRUE) +
+    # Pronóstico correcto (cuando hay error)
+    {if (!correcto)
+      geom_line(aes(y = fc_mu_ok),
+                color = COL_OK, linewidth = 1,
+                linetype = "dashed", na.rm = TRUE)
+    } +
+    annotate("text", x = 50, y = Inf,
+             label = "← Observado  |  Pronóstico →",
+             vjust = 1.5, hjust = 0, size = 3, color = "#6b7280") +
+    labs(title = titulo, subtitle = subtitulo,
+         x = "Tiempo", y = TeX("$y_t$")) +
+    THEME_BASE +
+    theme(legend.position = "none")
+}
+
+# Caso 1: RU verdadera, analista aplica RU → correcto
+df1 <- simular_pronostico("RU", "RU")
+p1  <- graficar_caso(
+  df1,
+  titulo    = "RU → modelo correcto (RU)",
+  subtitulo = "Incertidumbre real capturada",
+  color_fc  = COL_OK,
+  correcto  = TRUE
+)
+
+# Caso 2: RU verdadera, analista aplica TD → error grave
+df2 <- simular_pronostico("RU", "TD")
+p2  <- graficar_caso(
+  df2,
+  titulo    = "RU → modelo incorrecto (TD)",
+  subtitulo = "Falsa precisión",
+  color_fc  = COL_ERR,
+  correcto  = FALSE
+)
+
+# Caso 3: TD verdadera, analista aplica TD → correcto
+df3 <- simular_pronostico("TD", "TD", semilla = 99)
+p3  <- graficar_caso(
+  df3,
+  titulo    = "TD → modelo correcto (TD)",
+  subtitulo = "Incertidumbre acotada",
+  color_fc  = COL_OK,
+  correcto  = TRUE
+)
+
+# Caso 4: TD verdadera, analista aplica RU → sobreestima
+df4 <- simular_pronostico("TD", "RU", semilla = 99)
+p4  <- graficar_caso(
+  df4,
+  titulo    = "TD → modelo incorrecto (RU)",
+  subtitulo = "Falsa imprecisión",
+  color_fc  = COL_ERR,
+  correcto  = FALSE
+)
+
+(p1 + p2) / (p3 + p4) +
+  plot_annotation(
+    title   = "Las cuatro combinaciones posibles de diagnóstico",
+    caption = "Azul oscuro = serie observada  |  Gris = valores futuros reales  |  Verde = IC correcto de referencia",
+    theme   = theme(
+      plot.title   = element_text(face = "bold", size = 15, color = "#1a1a2e"),
+      plot.caption = element_text(size = 10, color = "#9ca3af")
+    )
+  )
+```
+
+La diferencia más peligrosa no es que el pronóstico central cambie ligeramente, sino que la percepción de incertidumbre cambia por completo. Un analista que confunde una raíz unitaria con una tendencia determinística obtiene intervalos artificialmente estrechos y transmite una sensación de precisión que no existe. Por el contrario, quien interpreta una tendencia determinística como una raíz unitaria produce intervalos excesivamente amplios y transmite una incertidumbre exagerada.
+
+---
+
+## La trampa de la transformación incorrecta
+
+La identificación correcta del proceso generador de datos determina la **transformación** necesaria para alcanzar estacionariedad. Mientras que una serie con tendencia determinística requiere eliminar la tendencia, una serie con raíz unitaria necesita diferenciarse. Confundir ambos procesos implica aplicar transformaciones incorrectas, ya sea eliminando información útil o conservando componentes no estacionarios.
+
+Los gráficos siguientes muestran, para cada tipo de proceso, la transformación adecuada y la que resultaría de un diagnóstico erróneo.
+
+```{r fig_transformacion, fig.height=4.5, fig.cap="La transformación incorrecta puede hacer que una serie 'parezca' estacionaria sin serlo, o introducir problemas nuevos."}
+
+set.seed(2024)
+n   <- 100
+eps <- rnorm(n, 0, 1.5)
+
+# RU verdadera
+y_ru <- cumsum(0.3 + eps) + 5
+
+# Residuos de restar la tendencia (transformación INCORRECTA para RU)
+trend_fit    <- lm(y_ru ~ seq_along(y_ru))
+resid_incorr <- residuals(trend_fit)
+
+# Primera diferencia (transformación CORRECTA para RU)
+diff_correct <- diff(y_ru)
+
+df_transf <- bind_rows(
+  tibble(t = 1:n,       y = y_ru,         tipo = "Serie original (RU verdadera)"),
+  tibble(t = 1:n,       y = resid_incorr, tipo = "Residuo tras restar tendencia\n(transformación INCORRECTA)"),
+  tibble(t = 1:(n - 1), y = diff_correct, tipo = "Primera diferencia Δy_t\n(transformación CORRECTA)")
+)
+
+df_transf$tipo <- factor(df_transf$tipo, levels = c(
+  "Serie original (RU verdadera)",
+  "Residuo tras restar tendencia\n(transformación INCORRECTA)",
+  "Primera diferencia Δy_t\n(transformación CORRECTA)"
+))
+
+colores_t <- c(
+  "Serie original (RU verdadera)"            = "#6b7280",
+  "Residuo tras restar tendencia\n(transformación INCORRECTA)" = COL_ERR,
+  "Primera diferencia Δy_t\n(transformación CORRECTA)"        = COL_OK
+)
+
+ggplot(df_transf, aes(x = t, y = y, color = tipo)) +
+  geom_line(linewidth = 0.9) +
+  geom_hline(yintercept = 0, linetype = "dotted", color = "#9ca3af") +
+  facet_wrap(~ tipo, scales = "free_y", ncol = 3) +
+  scale_color_manual(values = colores_t) +
+  labs(
+    title    = "Efecto de la transformación sobre una raíz unitaria",
+    subtitle = "Restar la tendencia no basta: la varianza del residuo sigue creciendo con el tiempo",
+    x        = "Tiempo",
+    y        = NULL,
+    caption  = "Proceso verdadero: paseo aleatorio con deriva"
+  ) +
+  THEME_BASE +
+  theme(legend.position = "none",
+        strip.text = element_text(size = 10, face = "bold", color = "#1a1a2e"))
+```
+
+
+```{r fig_transformacion_2, fig.height=4.5, fig.cap="La transformación incorrecta puede hacer que una serie 'parezca' estacionaria sin serlo, o introducir problemas nuevos."}
+set.seed(2024)
+n   <- 100
+t_  <- 1:n
+eps <- rnorm(n, 0, 1.5)
+
+# TD verdadera
+y_td <- 5 + 0.3 * t_ + eps
+
+# Restar tendencia (transformación CORRECTA para TD)
+trend_fit    <- lm(y_td ~ t_)
+resid_correct <- residuals(trend_fit)
+
+# Primera diferencia (transformación INCORRECTA para TD)
+diff_incorr <- diff(y_td)
+
+df_transf_td <- bind_rows(
+  tibble(t = 1:n,
+         y = y_td,
+         tipo = "Serie original (TD verdadera)"),
+    tibble(t = 1:(n - 1),
+         y = diff_incorr,
+         tipo = "Primera diferencia Δy_t\n(transformación INCORRECTA)"),
+  tibble(t = 1:n,
+         y = resid_correct,
+         tipo = "Residuo tras restar tendencia\n(transformación CORRECTA)")
+
+)
+
+df_transf_td$tipo <- factor(
+  df_transf_td$tipo,
+  levels = c(
+    "Serie original (TD verdadera)",
+    "Primera diferencia Δy_t\n(transformación INCORRECTA)",
+    "Residuo tras restar tendencia\n(transformación CORRECTA)"
+  )
+)
+
+colores_t_td <- c(
+  "Serie original (TD verdadera)" =
+    "#6b7280",
+
+  "Primera diferencia Δy_t\n(transformación INCORRECTA)" =
+    COL_ERR,
+
+  "Residuo tras restar tendencia\n(transformación CORRECTA)" =
+    COL_OK
+)
+
+ggplot(df_transf_td,
+       aes(x = t, y = y, color = tipo)) +
+  geom_line(linewidth = 0.9) +
+  geom_hline(yintercept = 0,
+             linetype = "dotted",
+             color = "#9ca3af") +
+  facet_wrap(~ tipo,
+             scales = "free_y",
+             ncol = 3) +
+  scale_color_manual(values = colores_t_td) +
+  labs(
+    title = "Efecto de la transformación sobre una serie estacionaria en tendencia",
+    subtitle = "Eliminar la tendencia produce una serie estacionaria; diferenciar elimina información útil",
+    x = "Tiempo",
+    y = NULL,
+    caption = "Proceso verdadero: tendencia determinística"
+  ) +
+  THEME_BASE +
+  theme(
+    legend.position = "none",
+    strip.text = element_text(
+      size = 10,
+      face = "bold",
+      color = "#1a1a2e"
+    )
+  )
+```
+
+Estos efectos no son meramente visuales. Aplicar una transformación incorrecta modifica la naturaleza estadística de la serie. Diferenciar una serie con tendencia determinística introduce un proceso MA(1) no invertible, mientras que eliminar una tendencia determinística de una serie con raíz unitaria con deriva no elimina la no estacionariedad, ya que la varianza del tiempo.
+
+---
+
+## ¿Y en la práctica, cómo se detecta?
+
+No es fácil detectar el tipo de serie subyacente, y precisamente ahí suele cometerse el error en muchos análisis. La evidencia visual puede sugerir la presencia de una tendencia estocástica o determinística, pero rara vez es concluyente. En muestras finitas, una raíz unitaria puede parecerse mucho a un proceso altamente persistente e incluso a una tendencia determinística (un debate que aún se mantiene es si el PIB de Estados Unidos es estacionaria en tendencia o estacionaria en diferencia, por ello este tema no es algo trivial). Por esta razón, la identificación del proceso generador de datos requiere combinar el análisis gráfico, contrastes estadísticos y, sobre todo, teoría económica, en lugar de depender de una única herramienta.
+
+Entre los contrastes estadísticos más usados se encuentran el ADF y el KPSS, que aportan evidencia complementaria, el primero contrasta la presencia de raíz unitaria y el segundo la estacionariedad. Aun así, ambos deben interpretarse con cautela, en especial por la baja potencia de los tests de raíz unitaria en muestras finitas. En consecuencia, identificar el verdadero proceso generador de datos no debe ser una tarea rutinaria, sino un ejercicio de unión de evidencia para reducir el riesgo de errores en la inferencia y el pronóstico.
+
+---
+
+## Para seguir profundizando
+
+- **Hamilton, J.D. (1994).** *Time Series Analysis.* Princeton University Press. — Texto clásico, Capítulo 15.
+- **Nelson & Plosser (1982).** "Trends and Random Walks in Macroeconomic Time Series." — El artículo que mostró que muchas series macro tienen raíz unitaria.
+- **Pindyck, R. & Rubinfeld, D.** *Econometric: Models and Economic Forecasts* McGraw-Hill, Inc. — Para una introducción a las series de tiempo, desde la parte 4.
+
+---

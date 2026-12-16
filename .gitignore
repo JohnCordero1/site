@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.DS_Store
+desktop.ini
+Thumbs.db
+*.local
+
+# Entorno y credenciales: nunca subir a GitHub
+.env
+.env.*
+*.pem
+
+# Copias de seguridad y carpetas de trabajo personales
+_backup*/
+_backups/
+personal/

@@ -1,0 +1,139 @@
+/* ════════════════════════════════════════════════════════════════
+   Banda "Perfil" — presentación compacta + perfil desarrollado
+   Izquierda: nombre, enlaces y "Más sobre mí"
+   Derecha: texto de perfil
+   ════════════════════════════════════════════════════════════════ */
+
+.perfil {
+  padding: calc(var(--nav-height) + var(--space-12)) 0 var(--space-10);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.perfil__inner {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: var(--space-16);
+  align-items: start;
+}
+
+/* ── Columna izquierda ── */
+
+.perfil__head {
+  animation: fadeInUp 0.6s ease both;
+}
+
+.perfil__kicker {
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  color: var(--color-text-light);
+  margin-bottom: var(--space-5);
+}
+
+.perfil__name {
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 4vw, 2.75rem);
+  font-weight: 600;
+  color: var(--color-text);
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  margin-bottom: var(--space-4);
+}
+
+.perfil__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.perfil__actions .btn-outline,
+.perfil__actions .btn-solid {
+  padding: var(--space-2) var(--space-4);
+}
+
+/* Botón que despliega el panel "Más sobre mí" */
+.perfil__more-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--accent);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.perfil__more-btn:hover {
+  background: var(--accent);
+  color: var(--paper);
+}
+
+.perfil__more-icon {
+  display: inline-flex;
+  transition: transform var(--transition-fast);
+}
+
+.perfil__more-icon--open {
+  transform: rotate(180deg);
+}
+
+/* ── Columna derecha: perfil desarrollado ── */
+
+.perfil__bio {
+  border-left: 2px solid var(--accent);
+  padding-left: var(--space-8);
+}
+
+.perfil__bio-label {
+  display: block;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--accent);
+  margin-bottom: var(--space-3);
+}
+
+.perfil__profile-paragraph {
+  font-size: var(--text-base);
+  color: var(--ink-600);
+  line-height: 1.85;
+  text-align: justify;
+  text-justify: inter-word;
+  hyphens: auto;
+  -webkit-hyphens: auto;
+}
+
+.perfil__profile-paragraph + .perfil__profile-paragraph {
+  margin-top: var(--space-4);
+}
+
+/* ── Responsive ── */
+
+@media (max-width: 900px) {
+  .perfil {
+    padding-top: calc(var(--nav-height) + var(--space-10));
+  }
+  .perfil__inner {
+    grid-template-columns: 1fr;
+    gap: var(--space-8);
+  }
+}
+
+@media (max-width: 480px) {
+  .perfil__bio {
+    border-left: none;
+    border-top: 1px solid var(--color-border);
+    padding-left: 0;
+    padding-top: var(--space-5);
+  }
+}

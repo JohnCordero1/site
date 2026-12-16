@@ -1,0 +1,131 @@
+.project-card {
+  background: var(--paper);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: border-color var(--transition-normal);
+}
+
+.project-card:hover {
+  border-color: var(--color-border-strong);
+}
+
+.project-card__media {
+  border-bottom: 1px solid var(--color-border);
+}
+
+.project-card__img {
+  width: 100%;
+  height: 160px;
+  object-fit: cover;
+}
+
+/* Placeholder sobrio: el año en serif, casi marca de agua */
+.project-card__placeholder {
+  height: 110px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-bg-alt);
+}
+
+.project-card__placeholder span {
+  font-family: var(--font-display);
+  font-size: var(--text-3xl);
+  font-style: italic;
+  color: var(--ink-300);
+  letter-spacing: 0.04em;
+}
+
+.project-card__body {
+  padding: var(--space-4) var(--space-5);
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.project-card__title {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  color: var(--color-text);
+  margin-bottom: var(--space-2);
+  line-height: 1.35;
+}
+
+.project-card__desc {
+  font-size: var(--text-sm);
+  color: var(--ink-600);
+  line-height: 1.65;
+  margin-bottom: var(--space-3);
+  flex: 1;
+}
+
+.project-card__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-5);
+}
+
+.project-card__tag {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-border);
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-full);
+}
+
+.project-card__links {
+  display: flex;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.project-card__link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-strong);
+  color: var(--ink-600);
+  text-decoration: none;
+  transition: border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.project-card__link:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.project-card__link--demo {
+  background: var(--ink-900);
+  border-color: var(--ink-900);
+  color: var(--paper);
+}
+
+.project-card__link--demo:hover {
+  background: var(--ink-700);
+  border-color: var(--ink-700);
+  color: var(--paper);
+}
+
+/* ── Celda de proyecto: tarjeta + botón de demo ── */
+
+.project-item {
+  display: flex;
+  flex-direction: column;
+}
+
+.project-item .project-card {
+  flex: 1;
+}
